@@ -1,0 +1,26 @@
+{
+  "order": ["Junction A", "Junction B", "Junction C"],
+  "signs": {
+    "3": {"junction": "Junction A", "do": "left", "at": "ahead"},
+    "4": {"junction": "Junction A", "do": "right", "at": "ahead"},
+    "2": {"junction": "Junction A", "do": "straight", "at": "side"},
+    "8": {"junction": "Junction B", "do": "left", "at": "ahead"},
+    "9": {"junction": "Junction B", "do": "right", "at": "ahead"},
+    "7": {"junction": "Junction B", "do": "straight", "at": "side"},
+    "6": {"junction": "Junction C", "do": "left", "at": "ahead"},
+    "5": {"junction": "Junction C", "do": "right", "at": "ahead"},
+    "14": {"junction": "Junction C", "do": "straight", "at": "side"},
+    "10": {"junction": "Room 1 door", "do": "arrive", "at": "ahead"},
+    "12": {"junction": "Room 4 door", "do": "arrive", "at": "ahead"},
+    "13": {"junction": "Room 5 door", "do": "arrive", "at": "ahead"},
+    "11": {"junction": "Room 3 door", "do": "arrive", "at": "ahead"},
+    "15": {"junction": "Room 6 door", "do": "arrive", "at": "ahead"}
+  },
+  "routes": {
+    "room 1": [4, 10],
+    "room 3": [4, 9, 11],
+    "room 4": [3, 8, 5, 12],
+    "room 5": [3, 8, 6, 13],
+    "room 6": [2, 15]
+  }
+}

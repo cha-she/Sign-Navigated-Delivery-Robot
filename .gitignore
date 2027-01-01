@@ -1,0 +1,10 @@
+# made by Python
+__pycache__/
+*.pyc
+.venv/
+
+# the speech model: 68 MB, downloaded as the README says
+models/
+
+# written by the robot during deliveries
+reports/
