@@ -46,8 +46,7 @@ When something blocks the way, there is no way round it and the next sign is not
 settings.wait_for_clear_s, looks all round, then faces the way ahead again: if the path is clear by then it goes on, if
 not it looks from the other places.
 
-The navigator never talks to hardware directly. It gets five things, so the same logic runs on the real robot
-and in the simulator:
+The navigator never talks to hardware directly. It gets five things:
   robot    drive(speed, turn), heading() in degrees (left = positive), distance() in metres, hazard()
   look()   the signs in the newest colour picture (a list), or None if there is no new picture
   blocked() (True/False, reason) from the depth camera

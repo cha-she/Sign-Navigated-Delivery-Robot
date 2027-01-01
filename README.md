@@ -94,7 +94,7 @@ All the signs (`docs/signs.pdf`). The course above uses 8 of them; the others le
 | Junction A | **3** | **4** | 2 | |
 | Junction B | **8** | 9 | 7 | |
 | Junction C | **6** | **5** | 14 | |
-| Doors | | | | **10** Room 1, **12** Room 4, **13** Room 5 |
+| Doors | | | | **10** Room 1, **12** Room 4, **13** Room 5, 11 Room 3, 15 Room 6 |
 
 **Bold** = used in the course above. Turn and door signs hang on the wall ahead. Straight-on signs hang beside the
 corridor at the junction, turned towards the robot. The robot reads them within 3 m and drives on.
@@ -104,6 +104,11 @@ corridor at the junction, turned towards the robot. The robot reads them within 
 | **Room 4** | 3, 8, 5, 12 | A left, B left, C right, door |
 | Room 5 | 3, 8, 6, 13 | A left, B left, C left, door |
 | Room 1 | 4, 10 | A right, door |
+| Room 3 | 4, 9, 11 | A right, B right, door |
+| Room 6 | 2, 15 | A straight on, door |
+
+Rooms 3 and 6 were added later with the room editor. To print their door signs,
+start the dashboard and open <http://localhost:8000/print?ids=11,15>.
 
 Rules for putting up the signs:
 - Every sign hangs on the board or wall the robot drives **towards**, facing it.
@@ -154,7 +159,7 @@ C right is `"room 4": [2, 9, 5, 12]`.
      sign there is no such way: if another sign of the same junction was seen, it looks from 1 m in front of that one.
    - Still not found: it stops and reports **FAILED: cannot find the next sign, 5 (Junction C): it is MISSING**. If it
      found only the other sign, it says so: "at Junction C I can see sign 6, but the route needs sign 5".
-     In the simulator all this takes about 2 minutes.
+     In our runs all this took 2 to 2.5 minutes.
 6. **Losing sight of a sign on the way to it.** Last seen less than 0.8 m before the place to act on it
    (`finish_unseen_m`): the wheels count the rest and the robot turns, or arrives, there. Farther away: it stops, waits
    3 s, and looks for it again. Lost 3 times: it stops and says so.
