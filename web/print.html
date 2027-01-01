@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Print signs · Sign-Navigated Delivery</title>
+<style>
+  /* One sign per A4 page, the same as docs/signs.pdf. The black square must print at its real size. */
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #d9d8d2; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  .bar {
+    position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
+    padding: 12px 22px; background: #121212; color: #ecebe4; font: 13px/1.45 Consolas, monospace;
+    border-bottom: 4px solid #ffcc00;
+  }
+  .bar b { color: #ffcc00; }
+  .bar button {
+    font: 800 15px Arial; letter-spacing: .06em; padding: 9px 20px; border: 0; cursor: pointer;
+    background: #ffcc00; color: #1a1600; text-transform: uppercase;
+  }
+  .page {
+    width: 210mm; height: 297mm; margin: 10mm auto; background: #fff; position: relative; overflow: hidden;
+    box-shadow: 0 2px 14px rgba(0,0,0,.25); break-after: page; page-break-after: always;
+  }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+  .head { position: absolute; left: 30mm; top: 14mm; font-size: 9pt; color: #777; }
+  .junction { position: absolute; left: 30mm; top: 27mm; font-weight: 900; font-size: 28pt; text-transform: uppercase; }
+  .marker { position: absolute; left: 30mm; top: 50mm; width: 150mm; height: 150mm; image-rendering: pixelated; }
+  .num { position: absolute; left: 30mm; top: 207mm; font-weight: 700; font-size: 28pt; }
+  .act { position: absolute; left: 30mm; top: 221mm; font-size: 18pt; }
+  .arrow { position: absolute; left: 143mm; top: 206mm; width: 37mm; height: 28mm; }
+  .hang { position: absolute; left: 30mm; top: 243mm; width: 150mm; font-size: 10pt; line-height: 1.5; }
+  .hang small { display: block; color: #777; font-size: 9pt; }
+  .none { text-align: center; padding: 60px; font: 15px Consolas, monospace; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .page { margin: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="print()">Print</button>
+  <span id="info">Loading…</span>
+</div>
+<div id="pages"></div>
+<script>
+const ACTION = { left: 'turn LEFT', right: 'turn RIGHT', straight: 'go STRAIGHT on', back: 'turn AROUND', arrive: 'ARRIVED' };
+const PLACE = { ahead: 'on the wall the robot drives towards, facing it',
+                side: 'beside the corridor at the junction, turned towards the coming robot' };
+const SHAPE = {                      // the same arrows as docs/signs.pdf, in a 1 x 1 box
+  right: [[0, .35], [.55, .35], [.55, .08], [1, .5], [.55, .92], [.55, .65], [0, .65]],
+  left: [[1, .35], [.45, .35], [.45, .08], [0, .5], [.45, .92], [.45, .65], [1, .65]],
+  straight: [[.35, 1], [.35, .45], [.08, .45], [.5, 0], [.92, .45], [.65, .45], [.65, 1]],
+  back: [[.65, 1], [.65, .45], [.92, .45], [.5, 0], [.08, .45], [.35, .45], [.35, 1]],
+  arrive: [[.3, 0], [.7, 0], [1, .3], [1, .7], [.7, 1], [.3, 1], [0, .7], [0, .3]],
+};
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function arrow(action) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 76'); svg.setAttribute('class', 'arrow');
+  const p = document.createElementNS(ns, 'polygon');
+  p.setAttribute('points', SHAPE[action].map(([x, y]) => `${x * 100},${y * 76}`).join(' '));
+  svg.append(p);
+  if (action === 'arrive') {
+    const t = document.createElementNS(ns, 'text');
+    Object.entries({ x: 50, y: 46, 'text-anchor': 'middle', fill: '#fff', 'font-size': 20, 'font-weight': 700, 'font-family': 'Arial' })
+      .forEach(([k, v]) => t.setAttribute(k, v));
+    t.textContent = 'STOP'; svg.append(t);
+  }
+  return svg;
+}
+
+async function main() {
+  const data = await fetch('/api/layout').then(r => r.json());
+  const byId = Object.fromEntries(data.signs.map(s => [s.id, s]));
+  const asked = (new URLSearchParams(location.search).get('ids') || '').split(',').map(Number).filter(n => n in byId);
+  const ids = asked.length ? asked : data.signs.map(s => s.id);
+  const $pages = document.getElementById('pages');
+  if (!ids.length) { $pages.append(el('div', 'none', 'No signs to print.')); return; }
+  for (const id of ids) {
+    const s = byId[id];
+    const page = el('section', 'page');
+    page.append(el('div', 'head', 'Sign-navigated delivery robot'));
+    page.append(el('div', 'junction', s.junction));
+    const img = el('img', 'marker'); img.src = `/marker/${id}.png`; img.alt = `marker ${id}`;
+    page.append(img);
+    page.append(el('div', 'num', `Sign ${id}`));
+    page.append(el('div', 'act', ACTION[s.do] || s.do));
+    page.append(arrow(s.do));
+    const hang = el('div', 'hang', `Hang it: ${PLACE[s.at] || PLACE.ahead}.`);
+    hang.append(el('small', '', `Black square must measure ${data.marker_cm} cm (print at 100 %). ` +
+                                `Centre of the square at camera height (${data.camera_cm} cm).`));
+    hang.append(el('small', '', s.used_by.length ? `Used in the routes for: ${s.used_by.join(', ')}.`
+                                                 : 'Not in a route now.'));
+    page.append(hang);
+    $pages.append(page);
+  }
+  document.getElementById('info').replaceChildren(
+    document.createTextNode(`${ids.length} sign${ids.length > 1 ? 's' : ''}: ${ids.map(i => 'sign ' + i).join(', ')}. `),
+    Object.assign(el('b'), { textContent: 'In the print dialog choose A4 and Scale 100 % (Actual size). ' }),
+    document.createTextNode(`Then measure the black square: it must be ${data.marker_cm} cm.`));
+  document.title = `Print ${ids.map(i => 'sign ' + i).join(', ')}`;
+}
+main().catch(err => { document.getElementById('info').textContent = 'Could not load the signs: is python dashboard.py running?'; });
+</script>
+</body>
+</html>

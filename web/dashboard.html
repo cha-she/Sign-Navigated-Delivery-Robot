@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-Navigated Delivery · Dispatch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #121212;
+    --panel: #1b1b1a;
+    --panel-2: #232321;
+    --line: #34332f;
+    --ink: #ecebe4;
+    --dim: #8d8b82;
+    --signal: #ffcc00;          /* the yellow of a warning sign */
+    --signal-ink: #1a1600;
+    --go: #43d17a;
+    --stop: #ff4a3d;
+    --warn: #ff9f1c;
+    --display: 'Big Shoulders Display', 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', sans-serif;
+    --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(255, 204, 0, .07), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 28px),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ---------- top bar ---------- */
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  header::after {               /* hazard stripe */
+    content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px;
+    background: repeating-linear-gradient(-45deg, var(--signal) 0 12px, #000 12px 24px);
+    opacity: .85;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand h1 {
+    font-family: var(--display); font-weight: 900; font-size: 30px; letter-spacing: .02em;
+    margin: 0; text-transform: uppercase; line-height: 1;
+  }
+  .brand h1 b { color: var(--signal); }
+  .brand span { color: var(--dim); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+  .spacer { flex: 1; }
+  .pill {
+    font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: .08em;
+    padding: 6px 14px 4px; border: 2px solid var(--dim); color: var(--dim); text-transform: uppercase;
+  }
+  .pill.running { border-color: var(--signal); color: var(--signal); }
+  .pill.arrived { border-color: var(--go); color: var(--go); }
+  .pill.failed, .pill.stopped { border-color: var(--stop); color: var(--stop); }
+  .clock { font-size: 22px; font-weight: 600; min-width: 92px; text-align: right; color: var(--ink); }
+  .clock small { display: block; font-size: 10px; color: var(--dim); letter-spacing: .14em; }
+
+  /* ---------- layout ---------- */
+  main {
+    flex: 1; display: grid; gap: 16px; padding: 22px;
+    grid-template-columns: minmax(270px, 330px) minmax(380px, 1fr) minmax(250px, 300px);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); position: relative;
+    display: flex; flex-direction: column; min-height: 0;
+    animation: rise .5s both;
+  }
+  .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; }
+  .card:nth-child(4) { animation-delay: .18s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .card > h2 {
+    margin: 0; padding: 12px 16px 10px; border-bottom: 1px solid var(--line);
+    font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 10px;
+  }
+  .card > h2 i { width: 8px; height: 8px; background: var(--signal); display: inline-block; }
+  .body { padding: 16px; }
+
+  /* ---------- dispatch ---------- */
+  .dispatch { grid-row: 1 / span 2; align-self: stretch; }
+  .rooms { display: grid; gap: 10px; }
+  .room {
+    all: unset; cursor: pointer; display: block; width: 100%; box-sizing: border-box;
+    background: var(--panel-2); border: 1px solid var(--line); padding: 12px 14px 12px;
+    position: relative; transition: transform .12s, border-color .12s, background .12s;
+  }
+  .room:hover { border-color: var(--signal); transform: translateX(3px); }
+  .room:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .room .name {
+    font-family: var(--display); font-weight: 900; font-size: 34px; line-height: .95; text-transform: uppercase;
+  }
+  .room .name em { font-style: normal; color: var(--signal); }
+  .room .go {
+    position: absolute; right: 12px; top: 12px; font-family: var(--display); font-weight: 800; font-size: 13px;
+    letter-spacing: .14em; color: var(--signal-ink); background: var(--signal); padding: 3px 8px 2px;
+    opacity: 0; transition: opacity .12s;
+  }
+  .room:hover .go { opacity: 1; }
+  .chain { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; align-items: center; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 3px 7px;
+    border: 1px solid var(--line); background: #151514; color: var(--ink);
+  }
+  .chip b { color: var(--signal); font-weight: 600; }
+  .arrow { color: var(--dim); font-size: 11px; }
+  .room.follow .name { font-size: 26px; }
+  .room.follow p { margin: 7px 0 0; color: var(--dim); font-size: 12px; line-height: 1.45; }
+  .rooms.busy .room { opacity: .35; pointer-events: none; }
+  .addroom {
+    all: unset; cursor: pointer; display: block; box-sizing: border-box; width: 100%; margin-top: 10px; padding: 10px 14px;
+    border: 1px dashed #55534c; color: var(--dim); font-size: 12.5px; letter-spacing: .06em; text-align: center;
+    transition: border-color .12s, color .12s;
+  }
+  .addroom b { color: var(--signal); font-size: 15px; margin-right: 7px; }
+  .addroom:hover, .addroom:focus-visible { border-color: var(--signal); color: var(--ink); }
+
+  .options { display: flex; gap: 16px; margin: 16px 0 0; flex-wrap: wrap; }
+  .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--dim); font-size: 12.5px; }
+  .toggle input { appearance: none; width: 32px; height: 18px; background: #333; position: relative; cursor: pointer; margin: 0; }
+  .toggle input::after { content: ''; position: absolute; width: 12px; height: 12px; left: 3px; top: 3px; background: var(--dim); transition: .15s; }
+  .toggle input:checked { background: var(--signal); }
+  .toggle input:checked::after { left: 17px; background: var(--signal-ink); }
+  .toggle input:checked + span { color: var(--ink); }
+
+  .voice { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; border: 1px dashed var(--line); }
+  .mic {
+    all: unset; cursor: pointer; flex: none; width: 46px; height: 46px; display: grid; place-items: center;
+    background: var(--signal); color: var(--signal-ink); transition: background .15s;
+  }
+  .mic svg { width: 22px; height: 22px; }
+  .mic:hover { background: #ffe066; }
+  .mic:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .mic.listening { background: var(--stop); color: #fff; animation: listen 1s ease-in-out infinite; }
+  @keyframes listen { 50% { box-shadow: 0 0 0 9px rgba(255, 74, 61, .22); } }
+  .voice .said { font-size: 12.5px; color: var(--ink); line-height: 1.4; }
+  .voice .how { font-size: 10.5px; color: var(--dim); margin-top: 4px; letter-spacing: .04em; }
+
+  .stop {
+    all: unset; cursor: pointer; display: block; width: 100%; text-align: center; margin-top: auto;
+    font-family: var(--display); font-weight: 900; font-size: 40px; letter-spacing: .14em;
+    color: #fff; background: var(--stop); padding: 14px 0 10px;
+    box-shadow: inset 0 -6px 0 rgba(0,0,0,.25);
+    transition: transform .08s, filter .12s;
+  }
+  .stop:hover { filter: brightness(1.1); }
+  .stop:active { transform: translateY(2px); }
+  .stop small { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; font-weight: 500; opacity: .85; }
+  .stop:disabled, .stop.idle { background: #3a2422; color: #9c6b66; cursor: default; box-shadow: none; }
+  .dispatch .body { display: flex; flex-direction: column; flex: 1; gap: 0; }
+  .stopwrap { padding: 16px; border-top: 1px solid var(--line); }
+  .message { min-height: 18px; color: var(--warn); font-size: 12px; margin-top: 10px; }
+
+  /* ---------- camera + route ---------- */
+  .camera { grid-column: 2; grid-row: 1 / span 2; }
+  .screen {
+    position: relative; background: #0b0b0b; aspect-ratio: 4 / 3; max-height: 46vh; width: 100%; overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .screen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .screen .empty {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim);
+    font-size: 13px; line-height: 1.6;
+    background: repeating-linear-gradient(-45deg, transparent 0 18px, rgba(255,255,255,.02) 18px 36px);
+  }
+  .screen .empty strong { display: block; font-family: var(--display); font-weight: 800; font-size: 28px; color: #4a4943; letter-spacing: .1em; }
+  .hud {
+    position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .tag { background: rgba(0,0,0,.72); border: 1px solid rgba(255,255,255,.15); padding: 4px 8px; font-size: 12px; }
+  .tag.state { color: var(--signal); font-weight: 600; letter-spacing: .08em; }
+  .tag.dry { color: var(--warn); }
+  .rec { position: absolute; right: 12px; top: 12px; font-size: 11px; color: var(--stop); letter-spacing: .14em; }
+  .rec::before { content: '●'; margin-right: 6px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .banner {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 12px;
+    font-family: var(--display); font-weight: 900; font-size: 30px; letter-spacing: .04em; text-transform: uppercase;
+    display: none;
+  }
+  .banner small { display: block; font-family: var(--mono); font-weight: 500; font-size: 12.5px; letter-spacing: 0; text-transform: none; margin-top: 2px; }
+  .banner.arrived { display: block; background: var(--go); color: #062512; }
+  .banner.failed, .banner.stopped { display: block; background: var(--stop); color: #fff; }
+
+  /* ---------- route map (drawn from the turns) + the route sign by sign ---------- */
+  .routebox { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(200px, 1fr); }
+  .map {
+    position: relative; min-width: 0; padding: 8px 10px 20px; border-right: 1px solid var(--line);
+    background: radial-gradient(circle at 1px 1px, rgba(255,255,255,.07) 1px, transparent 1.5px) 0 0 / 18px 18px;
+  }
+  .map svg, .ed-map { display: block; width: 100%; height: 225px; }
+  .map .note { position: absolute; left: 12px; bottom: 5px; font-size: 9.5px; letter-spacing: .12em; color: #5e5d57; text-transform: uppercase; }
+  .m-seg { fill: none; stroke: #34332f; stroke-width: 7; stroke-linecap: round; }
+  .m-seg.on { stroke: var(--signal); stroke-width: 9; }
+  .m-seg.on.next { stroke: #7a6510; }
+  .m-seg.on.done { stroke: var(--go); }
+  .m-seg.on.current, .m-seg.on.draft { stroke-dasharray: 16 10; animation: march .9s linear infinite; }
+  @keyframes march { to { stroke-dashoffset: -26; } }
+  .m-node circle, .m-node rect { fill: #1d1d1b; stroke: #4a4943; stroke-width: 4; }
+  .m-node text { fill: var(--dim); font-family: var(--display); font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+  .m-node.on circle, .m-node.on rect, .m-node.current circle, .m-node.current rect { stroke: var(--signal); fill: #2b2408; }
+  .m-node.on text, .m-node.current text, .m-node.next text { fill: var(--ink); }
+  .m-node.next circle, .m-node.next rect { stroke: #7a6510; }
+  .m-node.done circle, .m-node.done rect { stroke: var(--go); fill: var(--go); }
+  .m-node.done text { fill: #062512; }
+  .m-node.current circle, .m-node.current rect { animation: glow 1.2s ease-in-out infinite; }
+  @keyframes glow { 50% { stroke-width: 10; } }
+  .m-start rect { fill: var(--ink); stroke: none; }
+  .m-start path { fill: var(--bg); }
+  .m-start text { fill: var(--dim); font: 600 13px var(--mono); letter-spacing: .12em; dominant-baseline: auto; }
+  .m-tag rect { fill: var(--signal); }
+  .m-tag text { fill: var(--signal-ink); font: 600 15px var(--mono); text-anchor: middle; dominant-baseline: central; }
+  .m-tag.new rect { fill: var(--warn); }
+  .steps { padding: 14px 16px; min-width: 0; max-height: 262px; overflow-y: auto; }
+  .steps .none { color: var(--dim); font-size: 12.5px; line-height: 1.6; }
+  .steps .title { font-family: var(--display); font-weight: 900; font-size: 24px; line-height: 1; text-transform: uppercase; margin-bottom: 12px; }
+  .steps .title em { font-style: normal; color: var(--signal); }
+  .stp { display: grid; grid-template-columns: 30px 1fr; gap: 10px; position: relative; padding-bottom: 11px; }
+  .stp::before { content: ''; position: absolute; left: 14px; top: 30px; bottom: 0; width: 3px; background: var(--line); }
+  .stp:last-child::before { display: none; }
+  .stp.done::before { background: var(--go); }
+  .stp .nd {
+    width: 30px; height: 30px; display: grid; place-items: center; position: relative; z-index: 1; font-size: 16px; font-weight: 700;
+    background: var(--panel-2); border: 2px solid var(--line); color: var(--dim);
+  }
+  .stp.on .nd { border-color: var(--signal); color: var(--signal); }
+  .stp.done .nd { background: var(--go); border-color: var(--go); color: #062512; }
+  .stp.current .nd { border-color: var(--signal); color: var(--signal); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,204,0,.45); } 50% { box-shadow: 0 0 0 8px rgba(255,204,0,0); } }
+  .stp .j { font-size: 12.5px; color: var(--ink); padding-top: 1px; }
+  .stp .j b { color: var(--signal); font-weight: 600; }
+  .stp .a { font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+  .stp.current .a { color: var(--signal); }
+
+  /* ---------- telemetry ---------- */
+  .tele { grid-column: 3; grid-row: 1; }
+  .big-state { font-family: var(--display); font-weight: 900; font-size: 46px; line-height: .9; text-transform: uppercase; color: var(--signal); }
+  .big-state.quiet { color: #4a4943; }
+  .big-state.arrived { color: var(--go); } .big-state.failed, .big-state.stopped { color: var(--stop); }
+  .sub { color: var(--dim); font-size: 12px; margin-top: 6px; min-height: 16px; }
+  .rows { margin-top: 16px; display: grid; gap: 12px; }
+  .row .k { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+  .row .v { font-size: 15px; font-weight: 600; }
+  .row .v small { color: var(--dim); font-weight: 400; font-size: 12px; }
+  .bar { height: 8px; background: #2a2a27; position: relative; margin-top: 6px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--signal); transition: width .3s; }
+  .bar.back i { background: var(--warn); }
+  .ticks { display: flex; justify-content: space-between; font-size: 10px; color: #5e5d57; margin-top: 3px; }
+  .obst.blocked { color: var(--stop); }
+  .obst.clear { color: var(--go); }
+  .inview { display: grid; gap: 6px; }
+  .inview div { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; border-left: 3px solid var(--signal); padding: 3px 8px; background: #151514; }
+  .inview div span { color: var(--dim); }
+
+  /* ---------- log ---------- */
+  .log { grid-column: 3; grid-row: 2; }
+  .lines { overflow-y: auto; padding: 10px 14px 14px; font-size: 12px; line-height: 1.5; height: 330px; }
+  .line { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px dashed #2a2a27; }
+  .line time { color: #6d6c65; }
+  .line.sign { color: var(--signal); }
+  .line.arrived { color: var(--go); font-weight: 600; }
+  .line.failed { color: var(--stop); font-weight: 600; }
+  .line.start { color: #fff; font-weight: 600; }
+  .line.info { color: #c9c7bd; }
+  .history { border-top: 1px solid var(--line); padding: 10px 14px; font-size: 11.5px; color: var(--dim); display: grid; gap: 4px; }
+  .history b.arrived { color: var(--go); } .history b.failed, .history b.stopped { color: var(--stop); }
+
+  /* ---------- rooms & routes editor ---------- */
+  dialog.editor {
+    width: min(1180px, 95vw); max-height: 92vh; padding: 0; overflow: auto;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-family: var(--mono); font-size: 13px;
+  }
+  dialog.editor::backdrop { background: rgba(0, 0, 0, .72); }
+  .ed-head { display: flex; align-items: baseline; gap: 14px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); position: relative; }
+  .ed-head::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; opacity: .85;
+    background: repeating-linear-gradient(-45deg, var(--signal) 0 12px, #000 12px 24px);
+  }
+  .ed-head h3 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; text-transform: uppercase; letter-spacing: .02em; }
+  .ed-head h3 b { color: var(--signal); }
+  .ed-head span { color: var(--dim); font-size: 12px; }
+  .ed-head .x { all: unset; cursor: pointer; margin-left: auto; font-size: 18px; color: var(--dim); padding: 2px 8px; }
+  .ed-head .x:hover { color: var(--ink); }
+  .ed-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr) 370px; }
+  .ed-grid > * { padding: 20px 18px; min-width: 0; }
+  .ed-list { border-right: 1px solid var(--line); background: #171716; }
+  .ed-k { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
+  .ed-k small { text-transform: none; letter-spacing: 0; font-size: 11px; color: #6d6c65; margin-left: 4px; }
+  .ed-room { padding: 9px 10px; border: 1px solid var(--line); background: var(--panel-2); margin-bottom: 8px; }
+  .ed-room.editing { border-color: var(--signal); }
+  .ed-room .nm { font-family: var(--display); font-weight: 900; font-size: 22px; text-transform: uppercase; line-height: 1; }
+  .ed-room .ids { font-size: 11px; color: var(--dim); margin: 4px 0 8px; }
+  .ed-room button {
+    all: unset; cursor: pointer; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px;
+    border: 1px solid var(--line); margin-right: 6px; color: var(--ink);
+  }
+  .ed-room button:hover { border-color: var(--signal); }
+  .ed-room button.del:hover { border-color: var(--stop); color: var(--stop); }
+  .ed-new {
+    all: unset; cursor: pointer; display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 9px 0 7px; margin-top: 4px;
+    background: var(--signal); color: var(--signal-ink); font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .ed-title { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--signal); margin-bottom: 14px; }
+  .ed-name {
+    width: 100%; background: #111; border: 1px solid var(--line); color: var(--ink); padding: 7px 10px 4px; margin-bottom: 20px;
+    font-family: var(--display); font-weight: 900; font-size: 30px; text-transform: uppercase;
+  }
+  .ed-name:focus, .ed-step input:focus { outline: none; border-color: var(--signal); }
+  .ed-end { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); }
+  .ed-end i {
+    width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-style: normal; font-weight: 700;
+    background: var(--ink); color: var(--bg);
+  }
+  .ed-end.door i { background: #2b2408; color: var(--signal); border: 2px solid var(--signal); }
+  .ed-end b { color: var(--ink); font-weight: 600; }
+  .ed-steps { display: grid; gap: 8px; margin: 0 0 0 14px; padding: 10px 0 10px 14px; border-left: 3px solid var(--line); }
+  .ed-steps:empty { padding: 4px 0; }
+  .ed-step { display: grid; grid-template-columns: 18px minmax(120px, 1fr) auto 24px; gap: 8px; align-items: center; }
+  .ed-step .n { font-size: 11px; color: var(--dim); text-align: right; }
+  .ed-step input { width: 100%; background: #111; border: 1px solid var(--line); color: var(--ink); font: 500 13px var(--mono); padding: 8px 9px; }
+  .ways { display: flex; }
+  .ways button {
+    all: unset; cursor: pointer; padding: 7px 10px; margin-left: -1px; border: 1px solid var(--line); background: #151514;
+    font-size: 12px; color: var(--dim); white-space: nowrap;
+  }
+  .ways button:hover { color: var(--ink); }
+  .ways button[aria-pressed="true"] { position: relative; background: var(--signal); border-color: var(--signal); color: var(--signal-ink); font-weight: 600; }
+  .ed-step .del { all: unset; cursor: pointer; text-align: center; color: #6d6c65; font-size: 14px; }
+  .ed-step .del:hover { color: var(--stop); }
+  .ed-add { all: unset; cursor: pointer; font-size: 12px; color: var(--signal); padding: 2px 0 10px 31px; }
+  .ed-add:hover { text-decoration: underline; }
+  .ed-help { margin-top: 22px; font-size: 11.5px; line-height: 1.6; color: var(--dim); border-top: 1px dashed var(--line); padding-top: 12px; }
+  .ed-help b { color: var(--ink); font-weight: 600; }
+  .ed-preview { border-left: 1px solid var(--line); background: #171716; }
+  .ed-map {
+    height: 210px; margin-bottom: 12px; border: 1px solid var(--line);
+    background: radial-gradient(circle at 1px 1px, rgba(255,255,255,.07) 1px, transparent 1.5px) 0 0 / 18px 18px;
+  }
+  .ed-signs { display: grid; gap: 6px; }
+  .ed-sign { display: grid; grid-template-columns: 58px 1fr; gap: 8px; padding: 5px 8px; font-size: 12px; background: #121211; border-left: 3px solid var(--signal); }
+  .ed-sign b { color: var(--signal); font-weight: 600; }
+  .ed-sign.new { border-left-color: var(--warn); }
+  .ed-sign.new b { color: var(--warn); }
+  .ed-sign .why { color: var(--dim); font-size: 11px; margin-top: 1px; }
+  .ed-sign.new .why { color: var(--warn); }
+  .ed-msg, .ed-done { margin-top: 10px; font-size: 12px; line-height: 1.5; }
+  .ed-msg:empty, .ed-done:empty { margin: 0; }
+  .ed-msg .err { color: var(--stop); }
+  .ed-msg .warn { color: var(--warn); }
+  .ed-msg .hint { color: var(--signal); }
+  .ed-done .ok { color: var(--go); }
+  .ed-print { all: unset; cursor: pointer; display: inline-block; margin: 8px 8px 0 0; padding: 6px 10px; background: var(--warn); color: #1f1200; font-weight: 600; font-size: 12px; }
+  .ed-print.plain { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .ed-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .ed-save {
+    all: unset; cursor: pointer; flex: 1; text-align: center; padding: 11px 0 9px; background: var(--go); color: #062512;
+    font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .12em; text-transform: uppercase;
+  }
+  .ed-save:disabled { background: #26352b; color: #5d7a66; cursor: not-allowed; }
+  .ed-ghost {
+    all: unset; cursor: pointer; padding: 11px 16px 9px; border: 1px solid var(--line); color: var(--dim);
+    font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .ed-ghost:hover { color: var(--ink); }
+  @media (max-width: 1050px) { .ed-grid { grid-template-columns: 1fr; } .ed-list, .ed-preview { border: 0; } }
+
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+    .dispatch { grid-column: 1; grid-row: 1; }
+    .tele { grid-column: 2; grid-row: 1; align-self: stretch; }
+    .camera { grid-column: 1 / span 2; grid-row: 2; }
+    .log { grid-column: 1 / span 2; grid-row: 3; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Sign-Navigated <b>Delivery</b></h1><span>Kobuki · Astra · no map</span></div>
+  <div class="spacer"></div>
+  <div id="pill" class="pill">Idle</div>
+  <div class="clock"><small>ELAPSED</small><span id="clock">00:00</span></div>
+</header>
+
+<main>
+  <section class="card dispatch">
+    <h2><i></i>Dispatch · where to?</h2>
+    <div class="body">
+      <div id="rooms" class="rooms"></div>
+      <button class="addroom" id="addRoom" title="Add a room, change a room's path, or delete a room"><b>＋</b>Add / edit rooms</button>
+      <div class="rooms" id="followBox" style="margin-top:10px">
+        <button class="room follow" id="follow">
+          <span class="go">GO</span>
+          <div class="name">Follow the signs</div>
+          <p>No room: the robot does what each sign says, until a room sign. Put up one direction sign per junction.</p>
+        </button>
+      </div>
+      <div class="voice">
+        <button class="mic" id="mic" title="Speak a command (or press V)" aria-label="Speak a command">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+        </button>
+        <div>
+          <div class="said" id="said">Press (or V) and say “room four”, “follow the signs” or “stop”.</div>
+          <div class="how" id="voiceHow">Voice · checking…</div>
+        </div>
+      </div>
+      <div class="options">
+        <label class="toggle"><input type="checkbox" id="speak" checked><span>Speak reports</span></label>
+        <label class="toggle"><input type="checkbox" id="dry"><span>Dry run (wheels off)</span></label>
+      </div>
+      <div id="message" class="message"></div>
+    </div>
+    <div class="stopwrap">
+      <button id="stop" class="stop idle">STOP<small>Esc on this page · Ctrl+C in the terminal</small></button>
+    </div>
+  </section>
+
+  <section class="card camera">
+    <h2><i></i>Live camera · signs read</h2>
+    <div class="screen">
+      <img id="cam" alt="" hidden>
+      <div class="empty" id="camEmpty"><div><strong>NO PICTURE</strong>The camera starts when a delivery starts.</div></div>
+      <div class="hud" id="hud" hidden><span class="tag state" id="hudState"></span><span class="tag" id="hudDest"></span><span class="tag dry" id="hudDry" hidden>DRY RUN</span></div>
+      <div class="rec" id="rec" hidden>LIVE</div>
+      <div class="banner" id="banner"></div>
+    </div>
+    <h2><i></i>Route map · path from the start</h2>
+    <div class="routebox">
+      <div class="map"><svg id="map" role="img" aria-label="Route map"></svg><span class="note">Drawn from the turns · not to scale</span></div>
+      <div class="steps" id="steps"><span class="none">Point at a room on the left to see its path, sign by sign.</span></div>
+    </div>
+  </section>
+
+  <section class="card tele">
+    <h2><i></i>Robot</h2>
+    <div class="body">
+      <div class="big-state quiet" id="state">Ready</div>
+      <div class="sub" id="next">Choose a destination on the left.</div>
+      <div class="rows">
+        <div class="row"><div class="k">Speed</div><div class="v" id="speed">0.00 <small>m/s</small></div>
+          <div class="bar" id="speedBar"><i style="width:0"></i></div><div class="ticks"><span>0</span><span>0.25</span><span>0.50 m/s</span></div></div>
+        <div class="row"><div class="k">Path ahead</div><div class="v obst" id="obst">–</div></div>
+        <div class="row"><div class="k">Heading · Battery</div><div class="v" id="hb">– · –</div></div>
+        <div class="row"><div class="k">Signs in view</div><div class="inview" id="inview"><span class="sub">none</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card log">
+    <h2><i></i>Reports</h2>
+    <div class="lines" id="lines"></div>
+    <div class="history" id="history" hidden></div>
+  </section>
+</main>
+
+<dialog class="editor" id="editor" aria-labelledby="edHeading">
+  <div class="ed-head">
+    <h3 id="edHeading">Rooms <b>&amp;</b> routes</h3>
+    <span>Saved in layout.json · used from the next delivery</span>
+    <button class="x" id="edClose" aria-label="Close">✕</button>
+  </div>
+  <div class="ed-grid">
+    <aside class="ed-list">
+      <span class="ed-k">Rooms</span>
+      <div id="edRooms"></div>
+      <button class="ed-new" id="edNew">＋ New room</button>
+    </aside>
+    <section>
+      <div class="ed-title" id="edTitle">New room</div>
+      <label class="ed-k" for="edName">Room name</label>
+      <input id="edName" class="ed-name" placeholder="room 2" autocomplete="off" spellcheck="false">
+      <span class="ed-k">Path from the start <small>each junction in order, and the way to go there</small></span>
+      <div class="ed-end"><i>▲</i>Start · where you put the robot down</div>
+      <div class="ed-steps" id="edSteps"></div>
+      <button class="ed-add" id="edAdd">＋ Add a junction</button>
+      <div class="ed-end door" id="edDoor"></div>
+      <datalist id="junctionList"></datalist>
+      <div class="ed-help">
+        <b>A room next to the start</b> (no junction): remove every junction.<br>
+        <b>A new junction</b>: type its name, for example “Junction D”. It gets new signs.<br>
+        Each junction + way is one sign. Signs already used by other rooms keep their number, so the
+        signs on the walls stay. Only new signs need printing.
+      </div>
+    </section>
+    <section class="ed-preview">
+      <span class="ed-k">Preview · this room's path</span>
+      <svg id="edMap" class="ed-map" role="img" aria-label="Preview of the path"></svg>
+      <span class="ed-k">Signs to hang, in order</span>
+      <div id="edSigns" class="ed-signs"></div>
+      <div id="edMsg" class="ed-msg"></div>
+      <div id="edDone" class="ed-done"></div>
+      <div class="ed-actions"><button id="edSave" class="ed-save" disabled>Save room</button><button id="edCancel" class="ed-ghost">Close</button></div>
+    </section>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const ICON = { left: '↰', right: '↱', straight: '↑', back: '↶', arrive: '■' };
+const WORD = { left: 'turn left', right: 'turn right', straight: 'straight on', back: 'turn round', arrive: 'arrive' };
+const STATE_WORD = { SEARCH: 'Looking', DRIVE: 'Driving', APPROACH: 'Approaching', PASS: 'Passing sign', AROUND: 'Going round it', BACK: 'Backing off',
+                     WALK: 'Moving to look', TURN: 'Turning', ARRIVED: 'Arrived', FAILED: 'Failed' };
+let busy = false, lastEvents = '';
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function roomButton(r) {
+  const b = el('button', 'room');
+  b.append(el('span', 'go', 'GO'));
+  const name = el('div', 'name');
+  const m = r.name.match(/^(\D*?)(\s*\d+)$/);
+  if (m) { name.append(m[1]); name.append(Object.assign(el('em'), { textContent: m[2] })); } else name.textContent = r.name;
+  b.append(name);
+  const chain = el('div', 'chain');
+  r.signs.forEach((s, i) => {
+    if (i) chain.append(el('span', 'arrow', '→'));
+    const c = el('span', 'chip'); c.append(Object.assign(el('b'), { textContent: 'sign ' + s.id }));
+    c.append(` ${ICON[s.do]} ${s.do === 'arrive' ? s.junction.replace(' door', '') : s.junction.replace('Junction ', '')}`);
+    c.title = `Sign ${s.id}: ${s.text}`;
+    chain.append(c);
+  });
+  b.append(chain);
+  b.title = `Send the robot to ${r.name}`;
+  b.onclick = () => go({ destination: r.name });
+  b.onmouseenter = b.onfocus = () => setHover(r.name);       // show its path on the route map
+  b.onmouseleave = b.onblur = () => setHover(null);
+  return b;
+}
+
+async function loadRooms() {
+  const res = await fetch('/api/rooms');
+  const data = await res.json();
+  if (!res.ok) { $('message').textContent = data.error; return; }
+  ROOMS = data.map(r => r.name);
+  ROUTES = data;
+  drawRoute();
+  $('rooms').replaceChildren(...data.map(roomButton));
+}
+
+async function go(what) {
+  if (busy) return;
+  $('message').textContent = '';
+  const body = { ...what, speak: $('speak').checked, dry: $('dry').checked };
+  const res = await fetch('/api/go', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data.ok) $('message').textContent = data.message;
+  poll();
+}
+async function stop() { await fetch('/api/stop', { method: 'POST' }); poll(); }
+$('follow').onclick = () => go({ follow: true });
+$('stop').onclick = stop;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { stop(); return; }              // Esc always stops the robot (it also closes the editor)
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || $('editor').open;
+  if (!typing && (e.key === 'v' || e.key === 'V') && !e.repeat && !e.ctrlKey && !e.altKey) voice();
+});
+
+// ---- voice commands: this laptop's own microphone and Whisper (robot/voice.py); the browser's speech only if that fails ----
+let ROOMS = [], listening = false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const NUMBERS = { zero: 0, one: 1, won: 1, two: 2, too: 2, three: 3, tree: 3, four: 4, for: 4, fore: 4, five: 5,
+                  fife: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const ROOM_WORDS = ['room', 'rooms', 'rome', 'roam', 'rum', 'broom'];
+
+function understand(text) {
+  // a command needs "stop", "room" and a number ("room four", "room number 4"), or "follow", in this order: "follow the
+  // signs to room 4" means room 4
+  const words = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  if (words.some(w => ['stop', 'halt', 'abort'].includes(w))) return { stop: true };
+  for (let i = 0; i < words.length; i++) {
+    if (!ROOM_WORDS.includes(words[i])) continue;
+    for (let j = i + 1; j < Math.min(words.length, i + 4); j++) {
+      const n = /^\d+$/.test(words[j]) ? Number(words[j]) : NUMBERS[words[j]];
+      if (n === undefined) continue;
+      const room = ROOMS.find(r => Number((r.match(/\d+/) || [])[0]) === n);
+      return room ? { destination: room } : { unknown: `room ${n}` };
+    }
+  }
+  return words.includes('follow') ? { follow: true } : null;
+}
+
+function listenBrowser() {
+  // only if this laptop cannot listen itself: the browser uses Windows' default microphone and the internet
+  return new Promise(resolve => {
+    const r = new SR();
+    r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5;
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    r.onresult = e => finish({ texts: Array.from(e.results[0]).map(a => a.transcript) });
+    r.onerror = e => finish(['no-speech', 'aborted'].includes(e.error) ? { texts: [] } : { error: `Browser speech: ${e.error}` });
+    r.onend = () => finish({ texts: [] });
+    try { r.start(); } catch (err) { finish({ error: `Browser speech: ${err}` }); }
+    setTimeout(() => { try { r.stop(); } catch (err) { /* already stopped */ } }, 7000);
+  });
+}
+
+async function listenLaptop() {
+  try {
+    const d = await fetch('/api/listen', { method: 'POST' }).then(r => r.json());
+    return d.ok ? d : { error: d.error, laptop: false };
+  } catch (err) { return { error: 'The dashboard program is not answering.' }; }
+}
+
+function sayNow(text) {
+  try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (err) { /* no voice */ }
+}
+
+async function voice() {
+  if (listening) return;
+  listening = true;
+  $('mic').classList.add('listening');
+  $('said').textContent = 'Listening… say “room four”, “follow the signs” or “stop”.';
+  let got;
+  try {
+    got = await listenLaptop();
+    if (got.laptop === false && SR && navigator.onLine) {
+      $('said').textContent = `${got.error}. Listening with the browser: say it again…`;
+      got = { engine: 'the browser', ...await listenBrowser() };
+    }
+  } finally {
+    listening = false;
+    $('mic').classList.remove('listening');
+  }
+  if (got.engine) $('voiceHow').textContent = `Voice · last heard by ${got.engine}`;
+  if (got.error) { $('said').textContent = got.error; return; }
+  const texts = got.texts || [];
+  const cmds = texts.map(understand).filter(Boolean);
+  const cmd = (busy && cmds.find(c => c.stop)) || cmds[0];     // on a delivery "stop" goes before anything else
+  const heard = texts.length ? `Heard “${texts[0].trim()}”` : 'Heard nothing';
+  if (!cmd) { $('said').textContent = `${heard}. Say “room” and its number, for example “room four”.`; return; }
+  if (cmd.stop) { $('said').textContent = `${heard} → STOP`; stop(); sayNow('Stopping'); return; }
+  if (cmd.unknown) { $('said').textContent = `${heard}: there is no ${cmd.unknown}.`; sayNow(`There is no ${cmd.unknown}`); return; }
+  if (busy) { $('said').textContent = `${heard}: the robot is already on a delivery. Say “stop” first.`; return; }
+  const where = cmd.follow ? 'follow the signs' : cmd.destination;
+  $('said').textContent = `${heard} → ${where}`;
+  if (!$('speak').checked) sayNow(cmd.follow ? 'Following the signs' : `Going to ${cmd.destination}`);
+  go(cmd.follow ? { follow: true } : { destination: cmd.destination });
+}
+$('mic').onclick = voice;
+
+async function voiceInfo() {
+  const v = await fetch('/api/voice').then(r => r.json()).catch(() => ({ ok: false, why: 'the dashboard is not answering' }));
+  $('voiceHow').textContent = 'Voice · ' + (!v.ok ? v.why
+    : v.whisper === 'ready' ? 'Whisper ready (no internet needed)'
+    : v.whisper === 'loading' ? 'loading Whisper…'
+    : `Vosk ready (no Whisper: ${v.whisper_why})`);
+  if (v.whisper === 'loading') setTimeout(voiceInfo, 2000);
+}
+voiceInfo();
+
+// ---- route map: each room's path drawn from its turns, from the start (not to scale: there is no map) ----
+const SVGNS = 'http://www.w3.org/2000/svg';
+const LEG = [150, 120, 100, 85];              // drawn length of the 1st, 2nd, 3rd and later legs of a path
+let ROUTES = [], hoverName = null, lastStatus = {}, mapKey = '';
+
+function sv(tag, attrs, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const shortName = j => j.replace(/^junction\s+/i, '');
+const doorName = j => j.replace(/\s+door$/i, '');
+
+function layoutMap(routes) {
+  // walk each path from the start (facing up): a sign's turn changes the heading for the next leg.
+  // Paths that share junctions share their points, so the rooms branch off where their turns differ.
+  const nodes = { start: { x: 0, y: 0, kind: 'start' } }, paths = {};
+  const half = n => n.kind === 'door' ? [n.w / 2, 17] : n.kind === 'start' ? [24, 44] : [22, 22];   // half width, half height
+  const crowded = (x, y, me) => Object.values(nodes).some(n => {
+    const [a, b] = half(n), [c, d] = half(me);
+    return Math.abs(n.x - x) < a + c + 12 && Math.abs(n.y - y) < b + d + 12;
+  });
+  for (const r of routes) {
+    let x = 0, y = 0, dx = 0, dy = -1, from = 'start';
+    paths[r.name] = r.signs.map((s, i) => {
+      const door = s.do === 'arrive', key = (door ? 'door:' : 'j:') + s.junction.toLowerCase();
+      if (!nodes[key]) {
+        const label = door ? doorName(s.junction) : shortName(s.junction);
+        const node = { kind: door ? 'door' : 'junction', label, w: Math.max(84, label.length * 11 + 26) };
+        const len = LEG[Math.min(i, LEG.length - 1)];
+        let nx = x + dx * len, ny = y + dy * len;
+        for (let k = 0; k < 8 && crowded(nx, ny, node); k++) { nx += dx * 40; ny += dy * 40; }   // move on past others
+        nodes[key] = Object.assign(node, { x: nx, y: ny });
+      }
+      const seg = { from, to: key, sign: s };
+      x = nodes[key].x; y = nodes[key].y; from = key;
+      if (s.do === 'left') [dx, dy] = [dy, -dx];
+      else if (s.do === 'right') [dx, dy] = [-dy, dx];
+      else if (s.do === 'back') [dx, dy] = [-dx, -dy];
+      return seg;
+    });
+  }
+  return { nodes, paths };
+}
+
+function drawMap(svg, routes, show) {
+  // show = { name, status: per sign 'done' | 'current' | 'next' (none = just highlight it), draft }
+  const { nodes, paths } = layoutMap(routes);
+  const segs = (show && paths[show.name]) || [];
+  const state = new Map(segs.map((s, i) => [s.to, (show.status && show.status[i]) || 'on']));
+  const xs = Object.values(nodes).map(n => n.x), ys = Object.values(nodes).map(n => n.y);
+  const x0 = Math.min(...xs) - 110, y0 = Math.min(...ys) - 62;
+  svg.setAttribute('viewBox', `${x0} ${y0} ${Math.max(...xs) + 110 - x0} ${Math.max(...ys) + 66 - y0}`);
+  const line = (s, cls) => sv('line', { x1: nodes[s.from].x, y1: nodes[s.from].y, x2: nodes[s.to].x, y2: nodes[s.to].y, class: cls });
+  const out = [], drawn = new Set();
+  Object.values(paths).flat().forEach(s => {
+    const k = s.from + '>' + s.to;
+    if (!drawn.has(k)) { drawn.add(k); out.push(line(s, 'm-seg')); }
+  });
+  segs.forEach(s => out.push(line(s, `m-seg on ${state.get(s.to)}${show.draft ? ' draft' : ''}`)));
+  for (const [key, n] of Object.entries(nodes)) {
+    const g = sv('g', { class: `m-node m-${n.kind} ${state.get(key) || ''}`, transform: `translate(${n.x} ${n.y})` });
+    if (n.kind === 'start') {
+      g.append(sv('rect', { x: -15, y: -15, width: 30, height: 30 }), sv('path', { d: 'M0 -9 L8 7 L-8 7 Z' }),
+               sv('text', { y: 38, 'text-anchor': 'middle' }, 'START'));
+    } else if (n.kind === 'junction') {
+      g.append(sv('circle', { r: 22 }), sv('text', { 'font-size': n.label.length <= 2 ? 25 : 12 }, n.label.toUpperCase()));
+    } else {
+      g.append(sv('rect', { x: -n.w / 2, y: -17, width: n.w, height: 34 }), sv('text', { 'font-size': 20 }, n.label.toUpperCase()));
+    }
+    out.push(g);
+  }
+  segs.forEach(s => {                            // the sign number at each turn of the shown path
+    const n = nodes[s.to], door = s.sign.do === 'arrive';
+    const txt = door ? `sign ${s.sign.id}` : `${s.sign.id} ${ICON[s.sign.do] || ''}`, wd = txt.length * 9.6 + 14;
+    const g = sv('g', { class: 'm-tag' + (s.sign.new ? ' new' : ''),
+                        transform: `translate(${door ? n.x : n.x + 24 + wd / 2} ${door ? n.y + 33 : n.y - 30})` });
+    g.append(sv('rect', { x: -wd / 2, y: -12, width: wd, height: 24 }), sv('text', {}, txt));
+    out.push(g);
+  });
+  svg.replaceChildren(...out);
+}
+
+function setHover(name) { hoverName = name; drawRoute(); }
+
+function drawRoute() {
+  // the room pointed at, else the delivery (with its progress), else every room in grey
+  const st = lastStatus || {};
+  let routes = ROUTES, name = null, steps = [], status = null, title = '';
+  const pointed = hoverName && ROUTES.find(r => r.name === hoverName);
+  if (pointed) {
+    name = title = pointed.name;
+    steps = pointed.signs.map(s => ({ ...s, status: 'on' }));
+  } else if (st.destination && (st.steps || []).length) {
+    steps = st.steps; status = steps.map(s => s.status);
+    name = st.follow ? 'Follow the signs' : st.destination;
+    title = st.follow ? 'Following the signs' : st.destination;
+    if (st.follow) routes = [...ROUTES, { name, signs: steps }];
+  }
+  const key = JSON.stringify([ROUTES.map(r => [r.name, r.signs.map(s => s.id)]), name, steps.map(s => [s.id, s.status])]);
+  if (key === mapKey) return;
+  mapKey = key;
+  drawMap($('map'), routes, name && { name, status });
+  if (!steps.length) {
+    $('steps').replaceChildren(el('span', 'none', st.follow && st.running ? 'Follow mode: the signs appear here as the robot obeys them.'
+      : ROUTES.length ? 'Point at a room on the left to see its path, sign by sign.' : 'No rooms yet: press Add / edit rooms.'));
+    return;
+  }
+  const head = el('div', 'title'), m = title.match(/^(\D*?)(\s*\d+)$/);
+  if (m) head.append(m[1], Object.assign(el('em'), { textContent: m[2] })); else head.textContent = title;
+  $('steps').replaceChildren(head, ...steps.map(s => {
+    const d = el('div', 'stp ' + (s.status || 'on')), text = el('div'), j = el('div', 'j');
+    d.append(el('div', 'nd', ICON[s.do] || '■'));
+    j.append(Object.assign(el('b'), { textContent: `sign ${s.id}` }), ` · ${s.junction}`);
+    text.append(j, el('div', 'a', (s.status === 'current' ? 'now: ' : '') + (WORD[s.do] || s.do)));
+    d.append(text);
+    return d;
+  }));
+}
+
+// ---- rooms & routes editor: changes layout.json through the dashboard program (robot/rooms.py) ----
+let LAYOUT = null, draft = null, checkTimer = null;
+const WAYS = [['left', '↰ Left'], ['straight', '↑ Straight'], ['right', '↱ Right']];
+
+async function post(url, body) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (err) { return { ok: false, error: 'The dashboard program is not answering.' }; }
+}
+async function loadLayout() {
+  LAYOUT = await fetch('/api/layout').then(r => r.json());
+  $('junctionList').replaceChildren(...LAYOUT.junctions.map(j => Object.assign(el('option'), { value: j })));
+}
+const signOf = id => LAYOUT.signs.find(s => s.id === id);
+const savedRoutes = () => LAYOUT.routes.map(r => ({ name: r.name, signs: r.signs.map(id => ({ id, ...signOf(id) })) }));
+function cleanName(n) {
+  n = String(n || '').trim().replace(/\s+/g, ' ');
+  if (/^\d+$/.test(n)) return 'room ' + n;
+  const m = n.match(/^room\s*(\d+)$/i);
+  return m ? 'room ' + m[1] : n;
+}
+function nextJunction(after) {
+  // the junction after this one in the usual order, else a new letter ("Junction D")
+  const js = LAYOUT.junctions, taken = draft ? draft.steps.map(s => s.junction.toLowerCase()) : [];
+  const i = after ? js.findIndex(j => j.toLowerCase() === after.toLowerCase()) : -1;
+  for (const j of js.slice(i + 1)) if (!taken.includes(j.toLowerCase())) return j;
+  const letters = js.concat(taken).map(j => (j.match(/^junction\s+([a-z])$/i) || [])[1]).filter(Boolean)
+                    .map(c => c.toUpperCase().charCodeAt(0));
+  return 'Junction ' + String.fromCharCode(letters.length ? Math.max(...letters) + 1 : 65);
+}
+
+async function openEditor() {
+  try { await loadLayout(); } catch (err) { $('message').textContent = 'Could not read layout.json.'; return; }
+  newRoom();
+  $('editor').showModal();
+  $('edName').focus(); $('edName').select();
+}
+function newRoom() {
+  const used = LAYOUT.routes.map(r => Number((r.name.match(/^room (\d+)$/i) || [])[1])).filter(Boolean);
+  let n = 1;
+  while (used.includes(n)) n++;
+  draft = { old: '', name: `room ${n}`, steps: [] };
+  draft.steps.push({ junction: nextJunction(), do: '' });
+  showDraft();
+}
+function editRoom(name) {
+  const r = LAYOUT.routes.find(x => x.name === name);
+  draft = { old: name, name, steps: r.signs.map(signOf).filter(s => s.do !== 'arrive').map(s => ({ junction: s.junction, do: s.do })) };
+  showDraft();
+}
+function showDraft() { $('edDone').replaceChildren(); edRooms(); edForm(); check(); }
+
+function edRooms() {
+  $('edRooms').replaceChildren(...LAYOUT.routes.map(r => {
+    const d = el('div', 'ed-room' + (draft && draft.old === r.name ? ' editing' : ''));
+    const edit = el('button', '', 'Edit'), del = el('button', 'del', 'Delete');
+    edit.onclick = () => editRoom(r.name);
+    del.onclick = () => deleteRoom(r.name);
+    d.append(el('div', 'nm', r.name), el('div', 'ids', 'signs ' + r.signs.join(' → ')), edit, del);
+    return d;
+  }));
+}
+function edForm() {
+  $('edTitle').textContent = draft.old ? `Editing ${draft.old}` : 'New room';
+  $('edName').value = draft.name;
+  $('edSteps').replaceChildren(...draft.steps.map((s, i) => {
+    const row = el('div', 'ed-step'), input = el('input'), ways = el('div', 'ways'), del = el('button', 'del', '✕');
+    input.value = s.junction; input.placeholder = 'Junction A'; input.spellcheck = false;
+    input.setAttribute('list', 'junctionList'); input.setAttribute('aria-label', `Junction ${i + 1}`);
+    input.oninput = () => { s.junction = input.value; changed(); };
+    WAYS.forEach(([way, label]) => {
+      const b = el('button', '', label);
+      b.setAttribute('aria-pressed', s.do === way);
+      b.onclick = () => { s.do = way; ways.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); changed(); };
+      ways.append(b);
+    });
+    del.title = 'Remove this junction';
+    del.onclick = () => { draft.steps.splice(i, 1); edForm(); changed(); };
+    row.append(el('span', 'n', i + 1), input, ways, del);
+    return row;
+  }));
+  edDoor();
+}
+function edDoor() {
+  const n = cleanName(draft.name);
+  $('edDoor').replaceChildren(el('i', '', '■'), Object.assign(el('b'), { textContent: n ? n[0].toUpperCase() + n.slice(1) + ' door' : '…' }),
+                              document.createTextNode(' · its door sign; the robot stops here'));
+}
+function changed() { $('edDone').replaceChildren(); clearTimeout(checkTimer); checkTimer = setTimeout(check, 250); }
+
+async function check() {
+  // the dashboard program works out the signs (numbers, new ones) without saving anything
+  const body = JSON.stringify({ name: draft.name, old: draft.old, steps: draft.steps });
+  const res = await post('/api/room/check', JSON.parse(body));
+  if (body !== JSON.stringify({ name: draft.name, old: draft.old, steps: draft.steps })) return;   // changed meanwhile
+  $('edSave').disabled = !res.ok;
+  const others = savedRoutes().filter(r => r.name !== draft.old && r.name !== res.name);
+  if (res.ok) drawMap($('edMap'), [...others, { name: res.name, signs: res.signs }], { name: res.name, draft: true });
+  else drawMap($('edMap'), others, null);
+  $('edSigns').replaceChildren(...(res.ok ? res.signs : []).map(s => {
+    const d = el('div', 'ed-sign' + (s.new ? ' new' : '')), text = el('div');
+    const users = s.new ? [] : signOf(s.id).used_by.filter(n => n !== draft.old);
+    text.append(`${s.junction} · ${WORD[s.do] || s.do}`,
+                el('div', 'why', s.new ? 'NEW sign: print it after saving' : users.length ? `already up for ${users.join(', ')}` : 'already in layout.json: hang it'));
+    d.append(Object.assign(el('b'), { textContent: `sign ${s.id}` }), text);
+    return d;
+  }));
+  const open = draft.steps.findIndex(s => !s.do);
+  $('edMsg').replaceChildren(...(res.ok ? res.warnings.map(w => el('div', 'warn', '⚠ ' + w))
+    : open >= 0 ? [el('div', 'hint', `→ Choose the way at ${draft.steps[open].junction.trim() || 'junction ' + (open + 1)}: Left, Straight or Right.`)]
+    : [el('div', 'err', res.error)]));
+}
+
+async function saveRoom() {
+  const res = await post('/api/room/save', { name: draft.name, old: draft.old, steps: draft.steps });
+  if (!res.ok) { $('edMsg').replaceChildren(el('div', 'err', res.error)); return; }
+  await loadLayout();
+  loadRooms();
+  draft = { old: res.name, name: res.name, steps: draft.steps };
+  edRooms(); edForm(); await check();
+  const fresh = res.signs.filter(s => s.new).map(s => s.id), all = res.signs.map(s => s.id);
+  const print = (ids, label, cls) => { const b = el('button', 'ed-print' + cls, label); b.onclick = () => window.open('/print?ids=' + ids.join(','), '_blank'); return b; };
+  $('edDone').replaceChildren(
+    el('div', 'ok', `✔ ${res.message} ` + (fresh.length ? `Print and hang the new sign${fresh.length > 1 ? 's' : ''}: ${fresh.map(i => 'sign ' + i).join(', ')}.`
+                                                        : 'No new signs: every sign of this path is already in layout.json.')),
+    ...(fresh.length ? [print(fresh, `Print new sign${fresh.length > 1 ? 's' : ''} (${fresh.join(', ')})`, '')] : []),
+    print(all, `Print all ${all.length} signs of ${res.name}`, ' plain'));
+}
+async function deleteRoom(name) {
+  if (!confirm(`Delete ${name}?\n\nIts path is taken out of layout.json. Its signs stay, because other rooms may use them.`)) return;
+  const res = await post('/api/room/delete', { name });
+  if (!res.ok) { $('edMsg').replaceChildren(el('div', 'err', res.error)); return; }
+  await loadLayout();
+  loadRooms();
+  if (draft.old === name) newRoom(); else { edRooms(); check(); }
+  $('edDone').replaceChildren(el('div', 'ok', '✔ ' + res.message));
+}
+
+$('addRoom').onclick = openEditor;
+$('edNew').onclick = () => { newRoom(); $('edName').focus(); $('edName').select(); };
+$('edAdd').onclick = () => {
+  const last = draft.steps.length ? draft.steps[draft.steps.length - 1].junction : '';
+  draft.steps.push({ junction: nextJunction(last), do: '' });
+  edForm(); changed();
+};
+$('edName').oninput = () => { draft.name = $('edName').value; edDoor(); changed(); };
+$('edSave').onclick = saveRoom;
+$('edClose').onclick = $('edCancel').onclick = () => $('editor').close();
+$('editor').addEventListener('close', () => { mapKey = ''; drawRoute(); });
+
+function fmtTime(s) { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+
+function render(st) {
+  busy = st.running;
+  document.querySelectorAll('.rooms').forEach(r => r.classList.toggle('busy', busy));
+  $('stop').classList.toggle('idle', !busy);
+
+  // status pill and banner
+  const phase = st.phase;
+  let pill = 'Idle', cls = '';
+  if (phase === 'starting') { pill = 'Starting'; cls = 'running'; }
+  else if (phase === 'running') { pill = st.result ? st.result : 'On delivery'; cls = st.result || 'running'; }
+  else if (phase === 'finished') { pill = st.result || 'failed'; cls = st.result || 'failed'; }
+  $('pill').textContent = pill; $('pill').className = 'pill ' + cls;
+  $('clock').textContent = fmtTime(st.elapsed);
+  const banner = $('banner');
+  if (st.result) {
+    banner.className = 'banner ' + st.result;
+    banner.replaceChildren(document.createTextNode(st.result === 'arrived' ? `Arrived · ${st.destination}` : st.result === 'stopped' ? 'Stopped' : 'Failed'),
+                           el('small', '', st.reason || ''));
+  } else banner.className = 'banner';
+  if (st.error) $('message').textContent = st.error;
+
+  // camera hud
+  const live = phase === 'running' || phase === 'starting';
+  $('hud').hidden = !st.destination; $('rec').hidden = !live;
+  $('hudState').textContent = st.result ? st.result.toUpperCase() : st.state ? (STATE_WORD[st.state] || st.state).toUpperCase() : (phase === 'starting' ? 'STARTING' : '');
+  $('hudDest').textContent = st.follow ? 'Follow mode' : (st.destination ? `→ ${st.destination}` : '');
+  $('hudDry').hidden = !st.dry;
+  if (!live) { $('cam').hidden = true; $('camEmpty').hidden = false; }
+
+  // route map and the route sign by sign
+  lastStatus = st;
+  drawRoute();
+
+  // telemetry
+  const RESULT_WORD = { arrived: 'Arrived', failed: 'Failed', stopped: 'Stopped' };
+  const stateWord = st.result ? RESULT_WORD[st.result] : st.state ? (STATE_WORD[st.state] || st.state) : (phase === 'starting' ? 'Starting' : 'Ready');
+  $('state').textContent = stateWord;
+  $('state').className = 'big-state' + (st.result ? ' ' + st.result : st.state ? '' : ' quiet');
+  $('next').textContent = st.result ? (st.reason || '') : st.next_id != null ? `Next: sign ${st.next_id} · ${st.next_text}`
+                        : (st.follow && live ? 'Looking for any sign' : (live ? 'Starting the camera and the robot …' : 'Choose a destination on the left.'));
+  const v = st.speed || 0;
+  $('speed').replaceChildren(document.createTextNode(v.toFixed(2) + ' '), el('small', '', `m/s · turn ${(st.turn || 0).toFixed(2)} rad/s`));
+  $('speedBar').className = 'bar' + (v < 0 ? ' back' : '');
+  $('speedBar').firstElementChild.style.width = Math.min(100, Math.abs(v) / 0.50 * 100) + '%';
+  const ob = $('obst');
+  if (st.obstacle !== undefined && live) { ob.textContent = st.blocked ? `STOP · ${st.obstacle}` : (st.obstacle === 'clear' ? 'Clear' : st.obstacle); ob.className = 'v obst ' + (st.blocked ? 'blocked' : 'clear'); }
+  else { ob.textContent = '–'; ob.className = 'v obst'; }
+  $('hb').textContent = `${st.heading != null ? Math.round(st.heading) + '°' : '–'} · ${st.battery != null ? st.battery.toFixed(1) + ' V' : '–'}`;
+  const iv = st.in_view || [];
+  $('inview').replaceChildren(...(iv.length ? iv.map(s => { const d = el('div'); d.append(`Sign ${s.id} · ${s.distance.toFixed(2)} m`); d.append(el('span', '', s.text)); return d; })
+                                            : [el('span', 'sub', 'none')]));
+
+  // reports
+  const ev = st.events || [];
+  const key = ev.length + (ev.length ? ev[ev.length - 1].text : '');
+  if (key !== lastEvents) {
+    lastEvents = key;
+    const box = $('lines');
+    box.replaceChildren(...ev.map(e => { const d = el('div', 'line ' + e.kind); d.append(el('time', '', e.time)); d.append(el('span', '', e.text)); return d; }));
+    box.scrollTop = box.scrollHeight;
+  }
+  const h = st.history || [];
+  $('history').hidden = !h.length;
+  $('history').replaceChildren(...h.map(x => { const d = el('div'); d.append(`${x.time}  ${x.destination}  `); d.append(Object.assign(el('b', x.result), { textContent: x.result.toUpperCase() })); return d; }));
+}
+
+async function poll() {
+  try { render(await (await fetch('/api/status')).json()); }
+  catch (e) { $('pill').textContent = 'Offline'; $('pill').className = 'pill failed'; $('message').textContent = 'The dashboard program is not running. Start it with: python dashboard.py'; }
+}
+
+// camera: ask for the next picture only when the last one has arrived
+function nextFrame() {
+  const img = new Image();
+  img.onload = () => { $('cam').src = img.src; $('cam').hidden = false; $('camEmpty').hidden = true; setTimeout(nextFrame, 120); };
+  img.onerror = () => setTimeout(nextFrame, 500);
+  img.src = '/camera.jpg?t=' + Date.now();
+}
+
+loadRooms().catch(() => {});
+poll(); setInterval(poll, 400);
+nextFrame();
+</script>
+</body>
+</html>
